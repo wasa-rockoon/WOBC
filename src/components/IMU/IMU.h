@@ -44,6 +44,8 @@ protected:
   int freq_;
   std::array<float, 3> gyro_offset_ = {0.0f, 0.0f, 0.0f};
   std::array<float, 3> bias_magnetometer_ = {0.0f, 0.0f, 0.0f};
+  Listener file_split_listener_;
+  uint32_t file_split_pause_until_ = 0;
   float Gx_cal = 0, 
         Gy_cal = 0, 
         Gz_cal = 0;

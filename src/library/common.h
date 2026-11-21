@@ -5,13 +5,9 @@
 #include <FreeRTOS.h>
 #include <timers.h>
 #include <task.h>
-#include <atomic>
 #else 
 #error
 #endif
-
-// メインからLoggerへの分割要求フラグ
-inline std::atomic<bool> request_file_split{false};
 
 using pin_t = byte;
 
@@ -20,6 +16,7 @@ constexpr pin_t no_pin = 255;
 constexpr uint8_t packet_id_error = '!';
 constexpr uint8_t packet_id_heartbeat = '"';
 constexpr uint8_t packet_id_log = '#';
+constexpr uint8_t packet_id_file_split = 'F';
 
 constexpr uint8_t unit_id_local = 0x00;
 

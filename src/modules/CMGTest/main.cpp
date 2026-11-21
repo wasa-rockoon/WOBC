@@ -70,7 +70,7 @@ public:
     void loop() override {
         static uint32_t start_time = millis();
         if (millis() - start_time > 1200000) {
-            request_file_split.store(true);
+            logger.requestFileSplit();
             start_time = millis();
         }
         delay(100);

@@ -6,6 +6,7 @@
 #include <components/IMU/IMU.h>
 #include <components/Pressure/pressure.h>
 #include <components/LiPoPower/lipo_power.h>
+#include <components/FlightPin/FlightPin.h>
 
 #define I2C_SCL_PIN 16
 #define I2C_SDA_PIN 17
@@ -39,6 +40,7 @@ constexpr uint8_t unit_id = 0x66;
 component::Logger logger(SPI, SPI0_CS_PIN, -1, 10.0);
 component::IMU9 imu(Wire, unit_id, 100, IMU_DATA_WITH_KALMAN_6, IMU_ICM_MMC);
 component::Pressure pressure(Wire, unit_id, 1);
+component::FlightPin flight_pin(unit_id, 14);
 component::LiPoPower power(Wire, ST, PG, STAT1, STAT2, HEAT, CHARGELED, TEMP, unit_id, 1);
 
 interface::WatchIndicator<unsigned> status_indicator(42, kernel::packetCount());
@@ -67,7 +69,7 @@ public:
         uint8_t highAltitude = 0;
         static uint32_t start_time = millis();
         if (millis() - start_time > 1200000 && isMotorOn == 0) {
-            request_file_split.store(true);
+            logger.requestFileSplit();
             start_time = millis();
         }
 
@@ -104,15 +106,15 @@ public:
                 continue;
             }
 
-            roll = (*Ro).getFloat32();
-            pitch = (*Pi).getFloat32();
-            yaw = (*Ya).getFloat32();
-            gyro_x = (*Gx).getFloat32();
-            gyro_y = (*Gy).getFloat32();
-            gyro_z = (*Gz).getFloat32();
-            accel_x = (*Ax).getFloat32();
-            accel_y = (*Ay).getFloat32();
-            accel_z = (*Az).getFloat32();
+            roll = (*Ro).getFloat16();
+            pitch = (*Pi).getFloat16();
+            yaw = (*Ya).getFloat16();
+            gyro_x = (*Gx).getFloat16();
+            gyro_y = (*Gy).getFloat16();
+            gyro_z = (*Gz).getFloat16();
+            accel_x = (*Ax).getFloat16();
+            accel_y = (*Ay).getFloat16();
+            accel_z = (*Az).getFloat16();
             RxTs = (*Ts).getFloat32();
         }
         wcpp::Packet compact_packet = newPacket(48);
@@ -133,7 +135,7 @@ public:
 
         /*if (isMotorOn == 1) {
             static uint32_t motorStartTime = millis();
-            request_file_split.store(true);
+            logger.requestFileSplit();
             LOG("Motor activated due to high altitude detection.");
         }
 */
@@ -162,14 +164,12 @@ public:
 void setup() {
     Serial.begin(115200);
     kernel::setUnitId(unit_id);
-    if (!kernel::begin(module_id, true)) return;
+    if (!kernel::begin(module_id, false)) return;
 
-    //wobc::beginSPI(SPI, SDCARD_SCK_PIN, SDCARD_MISO_PIN, SDCARD_MOSI_PIN, SDCARD_SS_PIN);
+    wobc::beginSPI(SPI, SDCARD_SCK_PIN, SDCARD_MISO_PIN, SDCARD_MOSI_PIN, SDCARD_SS_PIN);
     wobc::beginI2C(Wire, I2C_SDA_PIN, I2C_SCL_PIN, I2C_freq);
     serial_bus.begin(); 
     can_bus.begin();
-
-    delay(1000);
 
     status_indicator.begin();
     status_indicator.blink_on_change();
@@ -180,6 +180,7 @@ void setup() {
     logger.begin();
     imu.begin(); 
     pressure.begin();
+    flight_pin.begin();
     main_.begin();
     power.begin();
 

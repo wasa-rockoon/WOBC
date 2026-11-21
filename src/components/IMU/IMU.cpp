@@ -18,14 +18,18 @@ IMU9::IMU9(TwoWire& wire, uint8_t unit_id, unsigned sample_freq_hz, int data_mod
 }
 
 void IMU9::setup() {
+  file_split_listener_.command().packet(packet_id_file_split);
+  listen(file_split_listener_, 1);
+
   if (sensor_mode == IMU_BMI_BMM) {
     if (!IMU_->begin()) {
     error("I", "Failed to initialize IMU!");
     }
   //const uint8_t BMI270_ADDR = 0x68; 
   } else if (sensor_mode == IMU_ICM_MMC) {
-    if (!ICM42688_.begin()) {
-      error("I", "Failed to initialize ICM42688!");
+    const int icm_status = ICM42688_.begin();
+    if (icm_status < 0) {
+      error("I", "Failed to initialize ICM42688: %d", icm_status);
     }
     if (!MMC5603_.init()) {
       error("I", "Failed to initialize MMC5603!");
@@ -57,6 +61,11 @@ IMU9::SampleTimer::SampleTimer(IMU9& IMU9_ref, BoschSensorClass* IMU_ref, uint8_
 }
 
 void IMU9::SampleTimer::callback() {
+  while (IMU9_.file_split_listener_) {
+    IMU9_.file_split_listener_.pop();
+    IMU9_.file_split_pause_until_ = millis() + 50;
+  }
+
   //uint32_t t0 = micros(); // ① デバッグ用タイマー　
   static float Ax = 0.0f, Ay = 0.0f, Az = 0.0f;
   static float Gx = 0.0f, Gy = 0.0f, Gz = 0.0f;
@@ -69,7 +78,7 @@ void IMU9::SampleTimer::callback() {
   // 3: ICMとMMCの両方が更新
 
   //ファイル切り替え時はI2Cを完全スキップ
-  if (request_file_split.load()) {
+  if (millis() < IMU9_.file_split_pause_until_) {
     //static変数に残っている前回の正常な値（ZOH）をそのまま使う
   } 
   else {
@@ -135,18 +144,18 @@ void IMU9::SampleTimer::callback() {
 
   wcpp::Packet packet = newPacket(128);
   packet.telemetry(telemetry_id, component_id(), unit_id_, 0xFF, 1234);
-  packet.append("Ax").setFloat32(Ax);
-  packet.append("Ay").setFloat32(Ay);
-  packet.append("Az").setFloat32(Az);
-  packet.append("Gx").setFloat32(Gx);
-  packet.append("Gy").setFloat32(Gy);
-  packet.append("Gz").setFloat32(Gz);
-  packet.append("Mx").setFloat32(Mx);
-  packet.append("My").setFloat32(My);
-  packet.append("Mz").setFloat32(Mz);
-  packet.append("Ro").setFloat32(Ro);
-  packet.append("Pi").setFloat32(Pi);
-  packet.append("Ya").setFloat32(Ya);
+  packet.append("Ax").setFloat16(Ax);
+  packet.append("Ay").setFloat16(Ay);
+  packet.append("Az").setFloat16(Az);
+  packet.append("Gx").setFloat16(Gx);
+  packet.append("Gy").setFloat16(Gy);
+  packet.append("Gz").setFloat16(Gz);
+  packet.append("Mx").setFloat16(Mx);
+  packet.append("My").setFloat16(My);
+  packet.append("Mz").setFloat16(Mz);
+  packet.append("Ro").setFloat16(Ro);
+  packet.append("Pi").setFloat16(Pi);
+  packet.append("Ya").setFloat16(Ya);
   packet.append("St").setInt(data_status);
 
   //uint32_t t2 = micros(); // ③ パケット生成完了

@@ -15,6 +15,8 @@ Logger::Logger(SPIClass& spi, pin_t SD_cs, pin_t SD_inserted, float clock_freq)
 
 void Logger::setup() {
   listen(all_packets_, WOBC_LOGGER_PACKET_QUEUE_SIZE);
+  file_split_listener_.command().packet(packet_id_file_split);
+  listen(file_split_listener_, 1);
   if (SD_inserted_ >= 0){
     pinMode(SD_inserted_, INPUT_PULLUP);
   }
@@ -37,6 +39,12 @@ void Logger::setup() {
 #endif
 }
 
+void Logger::requestFileSplit() {
+  wcpp::Packet packet = newPacket(32);
+  packet.command(packet_id_file_split, component_id);
+  sendPacket(packet, all_packets_);
+}
+
 // フレームワーク側のloopは空にする（ブロックさせない）
 void Logger::loop() {
 }
@@ -47,7 +55,7 @@ void Logger::sdWriteTask() {
     bool wrote_something = false;
     int burst_count = 0; // バースト処理の回数をカウント
 
-    while (file_ && all_packets_.available() > 0) {
+    while (file_ && (!file_split_listener_)) {
       const wcpp::Packet packet = all_packets_.pop();
 
       bool ok = true;
@@ -77,7 +85,7 @@ void Logger::sdWriteTask() {
     }
 
     // ----- 2. 20分（1,200,000 ms）経過のチェックと分割 -----
-    if (file_ && request_file_split.load()) {
+    if (file_ && file_split_listener_) {
       
       // ② センサータスクが今のI2C通信を終えてZOHモードに入るのを待つ
       delay(10); 
@@ -93,7 +101,7 @@ void Logger::sdWriteTask() {
       }
 
       // ⑤ タイマーリセット & センサータスクに「I2C再開してヨシ！」と通達
-      request_file_split.store(false);
+      file_split_listener_.clear();
     }
 
     // 暇なタイミングでFlush
@@ -137,7 +145,7 @@ bool Logger::openFile() {
       error("cNI", "SD card is not inserted");
       return false;
   }
-  if (!SD.begin(SD_cs_)) { 
+  if (!SD.begin(SD_cs_, spi_)) {
     error("cBF", "failed to initialize sd card");
     return false;
   }

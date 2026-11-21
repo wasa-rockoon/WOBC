@@ -19,6 +19,7 @@ public:
   static const uint8_t log_telemetry_id = 'L';
 
   Logger(SPIClass& spi, pin_t SD_cs, pin_t SD_inserted = no_pin, float clock_freq = 1.0);
+  void requestFileSplit();
 
 protected:
   class Clock: public process::Timer {
@@ -34,6 +35,7 @@ protected:
   pin_t SD_cs_;
   File file_;
   Listener all_packets_;
+  Listener file_split_listener_;
 
   unsigned packets_wrote_;
   unsigned bytes_wrote_;

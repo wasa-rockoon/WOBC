@@ -49,12 +49,14 @@ component::Logger logger(SPI, SPI0_CS_PIN, SD_INSERTED_PIN, 10.0);
 component::Heater heater(Wire, unit_id, 1);
 component::Pressure pressure(Wire, unit_id, 1);
 component::PowerMeasure power_measure(Wire, unit_id, 10);
-component::MotorControl motor(TACHOMETER_CH1_PIN, TACHOMETER_CH2_PIN, unit_id, 5000, 50);
+component::MotorControl motor(TACHOMETER_CH1_PIN, TACHOMETER_CH2_PIN, unit_id, 10000, 50);
 component::LogServo servo(SERVO_SIG_PIN, SERVO_READ_PIN, unit_id, WITH_READANGLE, 50);
 
 interface::WatchIndicator<unsigned> status_indicator(42, kernel::packetCount());
 interface::WatchIndicator<unsigned> error_indicator(41, kernel::errorCount());
 
+uint8_t flight_pin_state = 1;
+uint8_t flight_pin_previous_state = 1;
 uint8_t isMotorOn = 0;
 bool motor_started = false;
 uint8_t highAltitude = 0;
@@ -69,6 +71,7 @@ public:
     Main() : process::Component("Main", 0x00) {}
     kernel::Listener pressure_listener_;
     kernel::Listener heater_listener_;
+    kernel::Listener flight_pin_listener_;
   
     void setup() override {
         LOG("CMG Task: Setup started"); 
@@ -76,14 +79,16 @@ public:
         listen(pressure_listener_, 128);
         heater_listener_.component(0x46);
         listen(heater_listener_, 128);
+        flight_pin_listener_.component(0x50);
+        listen(flight_pin_listener_, 32);
         LOG("CMG Task: loop starts"); 
-        missionStartTime = millis();
-        fileSplitTime = missionStartTime;
+        //missionStartTime = millis();
+        fileSplitTime = millis();
     }
 
     void loop() override {
         if (millis() - fileSplitTime > 1200000) {
-            request_file_split.store(true);
+            logger.requestFileSplit();
             fileSplitTime = millis();
         }
 
@@ -108,14 +113,34 @@ public:
             }
         }
 
+        while (flight_pin_listener_) {
+            wcpp::Packet packet = flight_pin_listener_.pop();
+            auto e = packet.find("FP");
+            if (e) {
+                int fp_state = (*e).getInt();
+                flight_pin_state = (uint8_t)fp_state;
+            }
+        }
+
+        if (flight_pin_state != flight_pin_previous_state) {
+            flight_pin_previous_state = flight_pin_state;
+            if (flight_pin_state == 0) {
+                missionStartTime = millis();
+                LOG("Flight pin removed. Mission started.");
+            }
+        }
+
         if (!motor_started &&
-            (highAltitude > 19 || millis() - missionStartTime > 18000)) { // 高高度が20回以上検出された場合、または18秒経過した場合
+            flight_pin_state == 0 &&
+            (highAltitude > 19 || millis() - missionStartTime > 3823000)) { // 高高度が20回以上検出された場合、または3823秒経過した場合
             motor_started = true;
             isMotorOn = 1;
             motorStartTime = millis();
             digitalWrite(SERVO_EN_PIN, HIGH); // サーボモータの電源をONにする
             highAltitude = 0; // カウンタをリセット
-            request_file_split.store(true);
+            wcpp::Packet command_packet = newPacket(1);
+            command_packet.command('C', component_id(), unit_id, 0xFF, 1234);
+            sendPacket(command_packet);
             LOG("Motor activated.");
         }
 
@@ -124,12 +149,28 @@ public:
             isMotorOn = 0; 
             digitalWrite(SERVO_EN_PIN, LOW); // サーボモータの電源をOFFにする
             overheating = 0; // カウンタをリセット
-            request_file_split.store(true);
+            logger.requestFileSplit();
             LOG("Motor deactivated.");
         }
 
-        if (isMotorOn && millis() - motorStartTime > 60000) { // モータが1分以上稼働している場合
-            servo_angle = 40.0f;
+        if (isMotorOn && millis() - motorStartTime > 30000) { // モータが30秒以上稼働している場合
+            if (isMotorOn && millis() - motorStartTime > 240000) { // モータが4分以上稼働している場合
+                servo_angle = -60.0f;
+            } else if (isMotorOn && millis() - motorStartTime > 210000) { // モータが3分30秒以上稼働している場合
+                servo_angle = 60.0f;
+            } else if (isMotorOn && millis() - motorStartTime > 180000) { // モータが3分以上稼働している場合
+                servo_angle = -50.0f;
+            } else if (isMotorOn && millis() - motorStartTime > 150000) { // モータが2分30秒以上稼働している場合
+                servo_angle = 50.0f;
+            } else if (isMotorOn && millis() - motorStartTime > 120000) { // モータが2分以上稼働している場合
+                servo_angle = -40.0f;
+            } else if (isMotorOn && millis() - motorStartTime > 90000) { // モータが1分30秒以上稼働している場合
+                servo_angle = 40.0f;
+            } else if (isMotorOn && millis() - motorStartTime > 60000) { // モータが1分以上稼働している場合
+                servo_angle = -20.0f;
+            } else {
+                servo_angle = 0.0f;
+            }
         }
 
         wcpp::Packet command_packet = newPacket(48);
@@ -162,7 +203,7 @@ void setup() {
     error_indicator.begin();
     error_indicator.set(true);
     
-    logger.begin(); 
+    //logger.begin(); 
     heater.begin();
     pressure.begin();
     power_measure.begin();
