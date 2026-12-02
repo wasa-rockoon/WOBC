@@ -1,0 +1,9 @@
+RF 50ohm: segs=7 len=10.3mm vias=0 width_bad=0 layer_bad=0 ref_plane_coverage=100% (In1.Cu)
+USB 90ohm: segs=10 len=16.2mm vias=0 width_bad=0 layer_bad=0 ref_plane_coverage=83% (In2.Cu)
+  note: USB L3-reference gaps are expected at the J1 THT pin antipads and where the VUSB L3 link        (USBLC6 pin5) crosses under D- (~0.7mm, perpendicular). Negligible for USB FS 12Mbps.
+RF track edge -> F.Cu GND pour min gap = 0.250 mm (target >= 0.25)
+VDD: segments=53 min width=0.20 mm
+VBUS: segments=7 min width=0.50 mm
+/VUSB: segments=6 min width=0.40 mm
+ESP32 antenna keepout: track/via points inside=0, pours covering antenna centre=0
+RESULT: PASS
